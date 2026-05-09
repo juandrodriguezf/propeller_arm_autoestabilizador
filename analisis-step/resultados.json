@@ -1,0 +1,27 @@
+{
+  "parametros_planta": {
+    "theta_ss": 88.72,
+    "theta_min": 18.34,
+    "t_min_s": 1.741,
+    "tau_63": 0.589,
+    "retardo_L_s": 1.741,
+    "Kp_sistema": 0.083879,
+    "zeta": 0.8821,
+    "wn_rad_s": 4.6311
+  },
+  "pid_zn_clasico": {
+    "Kp": 4.84,
+    "Ki": 1.39,
+    "Kd": 4.213
+  },
+  "pid_zn_ajustado": {
+    "Kp": 5.5,
+    "Ki": 1.8,
+    "Kd": 1.2
+  },
+  "pid_cohen_coon": {
+    "Kp": 4.623,
+    "Ki": 4.654,
+    "Kd": 1.904
+  }
+}
