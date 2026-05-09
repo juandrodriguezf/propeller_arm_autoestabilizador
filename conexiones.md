@@ -1,21 +1,21 @@
-# Propeller Arm Autoestabilizador
+# Propeller Arm Autoestabilizador (Setpoint por Serial)
 
 ## Objetivo del proyecto
 
-Diseñar un brazo autoestabilizador de un eje utilizando:
+Controlar el ángulo de un brazo de 1 eje utilizando:
 
-* Motor brushless A2212 1000KV
-* ESC 30A
-* MPU6050
-* Potenciómetro de referencia
-* Arduino
-* Control PID/PD
+- Motor brushless A2212 1000KV
+- ESC 30A
+- MPU6050
+- Arduino UNO
+- Control PD
+- Setpoint enviado por Serial Monitor
 
 El sistema debe:
 
-* Mantener un ángulo definido por el usuario mediante un potenciómetro.
-* Detectar perturbaciones externas.
-* Regresar automáticamente al ángulo deseado.
+- Mantener un ángulo definido por el usuario enviado por Serial.
+- Detectar perturbaciones externas.
+- Regresar automáticamente al ángulo deseado.
 
 ---
 
@@ -23,76 +23,42 @@ El sistema debe:
 
 | Componente         | Función                      |
 | ------------------ | ----------------------------- |
-| Motor A2212 1000KV | Generar empuje                |
+| Arduino UNO        | Ejecutar el controlador       |
+| MPU6050            | Medir ángulo y velocidad angular |
 | ESC 30A            | Controlar velocidad del motor |
-| Hélice            | Generar sustentación         |
-| Arduino            | Ejecutar control PID          |
-| MPU6050            | Medir inclinación real       |
-| Potenciómetro     | Definir ángulo deseado       |
-| Fuente/Batería    | Alimentación del sistema     |
+| Motor A2212 1000KV | Generar empuje                |
+| Batería LiPo/Fuente | Alimentación del sistema    |
 
 ---
 
 # Arquitectura general
 
 ```text
-Potenciómetro -> θref
-                    ↓
-                 PID/PD
-                    ↓
-                  ESC
-                    ↓
-          Motor Brushless
-                    ↓
-                 Brazo
-                    ↓
-                MPU6050
-                    ↓
-                 θreal
+Serial Monitor -> θref
+                      ↓
+                  Control PD
+                      ↓
+                     ESC
+                      ↓
+             Motor Brushless
+                      ↓
+                    Brazo
+                      ↓
+                  MPU6050
+                      ↓
+                   θreal
 ```
 
 ---
 
-# Conexiones eléctricas
-
-# 1. Potenciómetro de referencia
-
-## Función
-
-Define el ángulo deseado:
-
-θref
-
----
-
-## Conexiones
-
-| Potenciómetro      | Arduino |
-| ------------------- | ------- |
-| Terminal 1          | 5V      |
-| Terminal 2 (centro) | A0      |
-| Terminal 3          | GND     |
-
----
-
-## Diagrama
-
-```text
-5V ----- Potenciómetro ----- GND
-              |
-             A0
-```
-
----
-
-# 2. MPU6050
+# Conexiones MPU6050
 
 ## Función
 
 Medir:
 
-* Ángulo real
-* Velocidad angular
+- Ángulo real
+- Velocidad angular
 
 ---
 
@@ -120,95 +86,76 @@ SCL -> A5
 
 ---
 
-# 3. ESC 30A
+# Conexiones ESC 30A
 
 ## Función
 
-Controlar la velocidad de un motor brushless mediante señal PWM (tipo servo).
+Controlar la velocidad del motor brushless mediante PWM.
 
 ---
 
-## Conexiones señal (PWM)
+## Señal PWM
 
-| ESC                 | Arduino               |
-| ------------------- | --------------------- |
-| Señal (🟠 naranja) | D9                    |
-| GND (🟤 café)      | GND                   |
-| +5V BEC (🔴 rojo)   | **No conectar** |
-
-> ⚠️ El cable rojo del ESC es una **salida de 5V (BEC)**.
-> No debe conectarse al Arduino si este ya está alimentado por otra fuente.
+| ESC                 | Arduino   |
+| ------------------- | --------- |
+| Señal (naranja)     | D9        |
+| GND (café/negro)    | GND       |
+| +5V BEC (rojo)      | NO conectar |
 
 ---
 
-## Alimentación
+## Importante
 
-| ESC              | Fuente                |
-| ---------------- | --------------------- |
-| + (rojo grueso)  | Batería/Fuente (+)   |
-| - (negro grueso) | Batería/Fuente (GND) |
+El cable rojo del ESC es una salida de 5V.
+
+NO debe conectarse al Arduino si el Arduino ya está alimentado por USB.
 
 ---
 
-## ⚠️ Nota importante
+## Diagrama señal
 
-* El ESC **NO se alimenta con 5V del Arduino**
-* Se requiere una batería externa (ej: 7.4V – 12V)
-* El **GND del Arduino y del ESC debe estar conectado** (tierra común)
+```text
+Arduino D9 -------- Señal ESC
+Arduino GND ------- GND ESC
+
+NO conectar ------- 5V rojo ESC
+```
+
+---
+
+# Alimentación del ESC
+
+## Conexiones potencia
+
+| ESC              | Batería/Fuente |
+| ---------------- | -------------- |
+| Rojo grueso      | + batería     |
+| Negro grueso     | - batería     |
 
 ---
 
 ## Diagrama
 
 ```text
-Arduino D9 -------- Señal (naranja) ESC
-Arduino GND ------- GND (café) ESC
-
-[NO conectar] ----- 5V (rojo) ESC
-
-Batería + --------- ESC + (rojo grueso)
-Batería - --------- ESC - (negro grueso)
+Batería + -------- ESC +
+Batería - -------- ESC -
 ```
 
 ---
 
-# 4. Motor Brushless A2212
-
-## Función
-
-Generar empuje para mover el brazo.
-
----
-
-## Conexiones
+# Conexión Motor Brushless
 
 El motor tiene 3 cables conectados directamente al ESC.
 
 ```text
-ESC <----> Motor Brushless
+ESC <------> Motor Brushless
 ```
 
 ---
 
-# 5. Alimentación del sistema
+# Tierras comunes
 
-## Recomendación
-
-Usar:
-
-* batería LiPo 3S
-  o
-* fuente DC estable
-
----
-
-# IMPORTANTE
-
-NO alimentar el motor desde Arduino.
-
----
-
-## Recomendación de tierras
+## Muy importante
 
 Todas las tierras deben estar conectadas:
 
@@ -216,14 +163,134 @@ Todas las tierras deben estar conectadas:
 Arduino GND
 ESC GND
 MPU6050 GND
-Fuente GND
+Batería GND
 ```
+
+---
+
+# Alimentación recomendada
+
+## Opciones
+
+- LiPo 3S (11.1V)
+- Fuente DC 7.4V–12V
+
+## Importante
+
+NO alimentar el motor desde el Arduino.
+
+---
+
+# Conexión Serial
+
+El setpoint se enviará desde:
+
+```text
+Serial Monitor
+```
+
+por USB.
+
+NO se necesita potenciómetro.
+
+---
+
+# Ejemplo de funcionamiento
+
+Enviar:
+
+```text
+10
+```
+
+equivale a:
+
+θref = 10°
+
+Enviar:
+
+```text
+-20
+```
+
+equivale a:
+
+θref = -20°
+
+---
+
+# Variables principales
+
+## Error
+
+```text
+e = θref - θreal
+```
+
+## Control PD
+
+```text
+u = ubase + Kp*e - Kd*ω
+```
+
+## Filtro complementario
+
+```text
+θ = α(θ + ωΔt) + (1-α)θacc
+```
+
+---
+
+# Valores iniciales recomendados
+
+## Filtro
+
+α = 0.98
+
+## Frecuencia de control
+
+200 Hz
+
+## Ganancias iniciales
+
+Kp = 2 a 5
+
+Kd = 0.5 a 2
+
+## PWM recomendado
+
+1100 a 1500 μs
+
+---
+
+# Calibración recomendada
+
+## 1. Calibrar gyro
+
+Con el brazo quieto:
+
+- leer muchas muestras
+- calcular promedio
+- usar como offset
+
+## 2. Calibrar acelerómetro
+
+Definir:
+
+- brazo horizontal = 0°
+
+## 3. Implementar filtro complementario
+
+Combinar:
+
+- acelerómetro
+- giroscopio
 
 ---
 
 # Montaje mecánico
 
-# Estructura recomendada
+## Estructura recomendada
 
 ```text
 Motor ---- Brazo ---- Pivote
@@ -233,219 +300,73 @@ Motor ---- Brazo ---- Pivote
 
 ---
 
-# Ubicación recomendada MPU6050
+## Ubicación recomendada MPU6050
 
 Debe colocarse:
 
-* cerca del pivote
-* lejos del motor
-* fija al brazo
+- cerca del pivote
+- lejos del motor
+- fija al brazo
 
 ---
 
-# IMPORTANTE
+## Importante
 
 NO colocar la MPU:
 
-* pegada al motor
-* cerca de la hélice
+- pegada al motor
+- cerca de la hélice
 
-Porque:
-
-* hay demasiada vibración.
+Porque hay demasiada vibración.
 
 ---
 
-# Recomendación antivibración
+## Recomendación antivibración
 
 Usar:
 
-* espuma fina
-* goma suave
-* soporte flexible
-
-Pero:
-
-* sin dejar la MPU floja.
-
----
-
-# Funcionamiento del sistema
-
-# 1. Potenciómetro
-
-El usuario selecciona:
-
-θref
-
-(ángulo deseado)
-
----
-
-# 2. MPU6050
-
-Mide:
-
-θreal
-
-(ángulo real del brazo)
-
----
-
-# 3. Error
-
-```text
-e = θref - θreal
-```
-
----
-
-# 4. Controlador
-
-El PID/PD calcula:
-
-* cuánto acelerar el motor.
-
----
-
-# 5. ESC
-
-Convierte la señal PWM en velocidad del motor.
-
----
-
-# 6. Motor
-
-Genera empuje y mueve el brazo.
-
----
-
-# Control recomendado
-
-# Primera etapa
-
-Usar control proporcional:
-
-```text
-u = Kp * e
-```
-
----
-
-# Segunda etapa
-
-Agregar derivativo usando el giroscopio:
-
-```text
-u = ubase + Kp*e - Kd*ω
-```
-
----
-
-# Recomendación
-
-Usar inicialmente:
-
-* PD
-* sin Ki
-
-Porque:
-
-* el sistema ya tiene equilibrio físico
-* Ki puede generar oscilaciones.
-
----
-
-# Calibración recomendada
-
-# 1. Calibrar gyro
-
-Con el brazo quieto:
-
-* leer muchas muestras
-* calcular promedio
-* usar como offset
-
----
-
-# 2. Calibrar acelerómetro
-
-Definir:
-
-* brazo horizontal = 0°
-
----
-
-# 3. Implementar filtro complementario
-
-Combinar:
-
-* acelerómetro
-* giroscopio
-
----
-
-# Fórmula
-
-```text
-θ = α(θ + ωΔt) + (1-α)θacc
-```
-
----
-
-# Valor típico
-
-```text
-α ≈ 0.98
-```
-
----
-
-# Frecuencia recomendada
-
-PID y lectura MPU:
-
-* mínimo 100 Hz
-* ideal 200–500 Hz
+- espuma fina
+- goma suave
+- soporte flexible
+
+Pero sin dejar la MPU floja.
 
 ---
 
 # Seguridad
 
-# IMPORTANTE
+## Importante
 
 El motor brushless puede ser peligroso.
 
----
+## Recomendaciones
 
-# Recomendaciones
-
-* probar inicialmente SIN hélice
-* usar gafas
-* fijar el brazo
-* limitar PWM máximo
-* mantener manos alejadas
+- Probar inicialmente SIN hélice
+- Usar gafas
+- Fijar el brazo
+- Limitar PWM máximo
+- Mantener distancia del motor
 
 ---
 
 # Flujo general del programa
 
 ```text
-Leer potenciómetro
+Leer MPU6050
+↓
+Calcular θreal
+↓
+Leer Serial
 ↓
 Obtener θref
 ↓
-Leer MPU6050
-↓
-Obtener θreal
-↓
 Calcular error
 ↓
-Ejecutar PID/PD
+Aplicar control PD
 ↓
 Actualizar PWM ESC
 ↓
-Mover brazo
+Mover motor
 ↓
 Repetir
 ```
