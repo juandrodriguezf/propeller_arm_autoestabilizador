@@ -9,7 +9,7 @@ from collections import deque
 # CONFIG SERIAL
 # =====================================================
 
-PORT = 'COM5'      # CAMBIAR
+PORT = 'COM21'     
 BAUD = 115200
 
 # =====================================================

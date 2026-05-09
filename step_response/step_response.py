@@ -8,7 +8,7 @@ from collections import deque
 # SERIAL
 # =====================================================
 
-PORT = 'COM21'     # CAMBIAR
+PORT = 'COM21'
 BAUD = 115200
 
 ser = serial.Serial(PORT, BAUD)

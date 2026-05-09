@@ -1,4 +1,12 @@
 #include <Wire.h>
+#include <Arduino.h>
+
+// Prototipos de funciones
+bool iniciarMPU();
+void esperarConfirmacion();
+float calibrarGyro();
+float calibrarAngulo();
+float calcularAnguloAcelerometro();
 
 const int MPU_ADDR = 0x68;
 

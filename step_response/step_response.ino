@@ -1,5 +1,11 @@
 #include <Wire.h>
 #include <Servo.h>
+#include <Arduino.h>
+
+// Prototipos de funciones
+void iniciarMPU();
+float leerGyroY();
+float calcularAnguloAcc();
 
 // ======================================================
 // MPU6050
