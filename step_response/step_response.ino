@@ -1,229 +1,246 @@
 #include <Wire.h>
 #include <Servo.h>
-#include <Arduino.h>
 
-// Prototipos de funciones
-void iniciarMPU();
-float leerGyroY();
-float calcularAnguloAcc();
+// ============================================================
+// CALIBRACION
+// ============================================================
 
-// ======================================================
+const float GYRO_OFFSET_Y = 0.7872;
+
+const float ANGLE_0  = -71.8753;
+const float ANGLE_90 = 0.7048;
+
+// ============================================================
 // MPU6050
-// ======================================================
+// ============================================================
 
 const int MPU_ADDR = 0x68;
-
 const float ACCEL_SCALE = 16384.0;
-const float GYRO_SCALE  = 131.0;
 
-// ======================================================
+// ============================================================
 // ESC
-// ======================================================
+// ============================================================
+
+const int PIN_ESC = 9;
+
+const int PWM_STOP = 1000;
+const int PWM_ARM  = 1100;
+const int PWM_STEP = 1700;
+
+// ============================================================
+// FILTRO
+// ============================================================
+
+const float DT = 0.01;
+const float ALPHA = 0.98;
+
+// ============================================================
+// TEST
+// ============================================================
+
+const unsigned long STEP_DURATION_MS = 8000;
+const float ANGULO_SEGURIDAD = 115.0;
+
+// ============================================================
 
 Servo esc;
 
-const int ESC_PIN = 9;
+float angle = 0;
 
-// ======================================================
-// CALIBRACION
-// COPIAR TUS VALORES
-// ======================================================
+unsigned long t0;
+unsigned long t_prev;
 
-float gyro_offset_y = 0.12;
-float angle_offset  = -1.35;
+bool test_done = false;
 
-// ======================================================
-// FILTRO
-// ======================================================
-
-float alpha = 0.98;
-
-float theta = 0;
-
-// ======================================================
-// TIEMPO
-// ======================================================
-
-unsigned long prevMicros = 0;
-
-// ======================================================
+// ============================================================
 // SETUP
-// ======================================================
+// ============================================================
 
-void setup() {
+void setup()
+{
+    Serial.begin(115200);
 
-  Serial.begin(115200);
+    Wire.begin();
 
-  Wire.begin();
+    delay(1000);
 
-  iniciarMPU();
+    Serial.println("=== STEP RESPONSE TEST ===");
 
-  esc.attach(ESC_PIN, 1000, 2000);
+    iniciarMPU();
 
-  // ARM ESC
+    // ========================================================
+    // ARMAR ESC
+    // ========================================================
 
-  esc.writeMicroseconds(1000);
+    Serial.println("Armando ESC...");
 
-  delay(5000);
+    esc.attach(PIN_ESC);
 
-  prevMicros = micros();
+    esc.writeMicroseconds(PWM_ARM);
 
-  Serial.println("time_ms,pwm,theta");
+    delay(3000);
+
+    Serial.println("ESC armado");
+
+    // ========================================================
+    // MOTOR APAGADO
+    // ========================================================
+
+    esc.writeMicroseconds(PWM_STOP);
+
+    delay(2000);
+
+    // ========================================================
+    // INICIO STEP
+    // ========================================================
+
+    Serial.println("Aplicando STEP PWM...");
+
+    t0 = millis();
+    t_prev = micros();
+
+    // STEP
+    esc.writeMicroseconds(PWM_STEP);
+
+    // CSV HEADER
+    Serial.println("t_ms,theta_real,pwm");
 }
 
-// ======================================================
+// ============================================================
 // LOOP
-// ======================================================
+// ============================================================
 
-void loop() {
+void loop()
+{
+    if (test_done)
+        return;
 
-  // ==================================================
-  // dt
-  // ==================================================
+    unsigned long now_us = micros();
 
-  unsigned long now = micros();
+    if (now_us - t_prev < DT * 1000000)
+        return;
 
-  float dt = (now - prevMicros) * 1e-6;
+    t_prev = now_us;
 
-  prevMicros = now;
+    unsigned long t_ms = millis() - t0;
 
-  // ==================================================
-  // STEP PWM
-  // ==================================================
+    // ========================================================
+    // FINALIZAR TEST
+    // ========================================================
 
-  int pwm;
+    if (t_ms > STEP_DURATION_MS)
+    {
+        esc.writeMicroseconds(PWM_STOP);
 
-  unsigned long t = millis();
+        Serial.println("FIN_TEST");
 
-  if (t < 5000)
-    pwm = 1100;
+        test_done = true;
 
-  else if (t < 10000)
-    pwm = 1200;
+        return;
+    }
 
-  else if (t < 15000)
-    pwm = 1100;
+    // ========================================================
+    // LEER ANGULO
+    // ========================================================
 
-  else if (t < 20000)
-    pwm = 1250;
+    float theta_real = leerAngulo();
 
-  else if (t < 25000)
-    pwm = 1100;
+    // Seguridad
+    if (theta_real > ANGULO_SEGURIDAD)
+    {
+        esc.writeMicroseconds(PWM_STOP);
 
-  else
-    pwm = 1000;
+        Serial.println("ERROR_ANGULO");
 
-  // ==================================================
-  // ENVIAR PWM
-  // ==================================================
+        test_done = true;
 
-  esc.writeMicroseconds(pwm);
+        return;
+    }
 
-  // ==================================================
-  // LEER MPU
-  // ==================================================
+    // ========================================================
+    // ENVIAR CSV
+    // ========================================================
 
-  float thetaAcc = calcularAnguloAcc() - angle_offset;
+    Serial.print(t_ms);
+    Serial.print(",");
 
-  float gyroRate = leerGyroY() - gyro_offset_y;
+    Serial.print(theta_real, 3);
+    Serial.print(",");
 
-  // ==================================================
-  // FILTRO COMPLEMENTARIO
-  // ==================================================
-
-  theta =
-      alpha * (theta + gyroRate * dt)
-      + (1.0 - alpha) * thetaAcc;
-
-  // ==================================================
-  // SERIAL CSV
-  // ==================================================
-
-  Serial.print(millis());
-  Serial.print(",");
-
-  Serial.print(pwm);
-  Serial.print(",");
-
-  Serial.println(theta);
-
-  // ==================================================
-  // FRECUENCIA ~200Hz
-  // ==================================================
-
-  delay(5);
+    Serial.println(PWM_STEP);
 }
 
-// ======================================================
-// INICIAR MPU
-// ======================================================
+// ============================================================
+// MPU6050 INIT
+// ============================================================
 
-void iniciarMPU() {
+void iniciarMPU()
+{
+    // Wake up
+    Wire.beginTransmission(MPU_ADDR);
+    Wire.write(0x6B);
+    Wire.write(0x00);
+    Wire.endTransmission(true);
 
-  Wire.beginTransmission(MPU_ADDR);
-  Wire.write(0x6B);
-  Wire.write(0x00);
-  Wire.endTransmission(true);
+    delay(100);
 
-  delay(100);
+    // Gyro ±250
+    Wire.beginTransmission(MPU_ADDR);
+    Wire.write(0x1B);
+    Wire.write(0x00);
+    Wire.endTransmission(true);
 
-  // Gyro ±250°/s
+    // Accel ±2g
+    Wire.beginTransmission(MPU_ADDR);
+    Wire.write(0x1C);
+    Wire.write(0x00);
+    Wire.endTransmission(true);
 
-  Wire.beginTransmission(MPU_ADDR);
-  Wire.write(0x1B);
-  Wire.write(0x00);
-  Wire.endTransmission(true);
-
-  // Accel ±2g
-
-  Wire.beginTransmission(MPU_ADDR);
-  Wire.write(0x1C);
-  Wire.write(0x00);
-  Wire.endTransmission(true);
-
-  delay(100);
+    delay(100);
 }
 
-// ======================================================
-// LEER GYRO Y
-// ======================================================
+// ============================================================
+// LEER ANGULO
+// ============================================================
 
-float leerGyroY() {
+float leerAngulo()
+{
+    Wire.beginTransmission(MPU_ADDR);
+    Wire.write(0x3B);
+    Wire.endTransmission(false);
 
-  Wire.beginTransmission(MPU_ADDR);
-  Wire.write(0x45);
-  Wire.endTransmission(false);
+    Wire.requestFrom(MPU_ADDR, 14, true);
 
-  Wire.requestFrom(MPU_ADDR, 2, true);
+    int16_t ax = Wire.read() << 8 | Wire.read();
+    int16_t ay = Wire.read() << 8 | Wire.read();
+    int16_t az = Wire.read() << 8 | Wire.read();
 
-  int16_t gy = Wire.read() << 8 | Wire.read();
+    Wire.read();
+    Wire.read();
 
-  return gy / GYRO_SCALE;
-}
+    int16_t gx = Wire.read() << 8 | Wire.read();
+    int16_t gy = Wire.read() << 8 | Wire.read();
 
-// ======================================================
-// ANGULO ACELEROMETRO
-// ======================================================
+    float gyro_y = gy / 131.0 - GYRO_OFFSET_Y;
 
-float calcularAnguloAcc() {
+    float ax_g = ax / ACCEL_SCALE;
+    float az_g = az / ACCEL_SCALE;
 
-  Wire.beginTransmission(MPU_ADDR);
-  Wire.write(0x3B);
-  Wire.endTransmission(false);
+    float accel_angle =
+        atan2(-ax_g, az_g) * 180.0 / PI;
 
-  Wire.requestFrom(MPU_ADDR, 6, true);
+    angle =
+        ALPHA * (angle + gyro_y * DT)
+        + (1.0 - ALPHA) * accel_angle;
 
-  int16_t ax = Wire.read() << 8 | Wire.read();
+    // ========================================================
+    // CONVERSION CALIBRADA
+    // ========================================================
 
-  // saltar AY
+    float theta_real =
+        (angle - ANGLE_0)
+        * 90.0
+        / (ANGLE_90 - ANGLE_0);
 
-  Wire.read();
-  Wire.read();
-
-  int16_t az = Wire.read() << 8 | Wire.read();
-
-  float ax_g = ax / ACCEL_SCALE;
-  float az_g = az / ACCEL_SCALE;
-
-  return atan2(-ax_g, az_g) * 180.0 / PI;
+    return theta_real;
 }

@@ -1,111 +1,139 @@
 import serial
+import csv
 import time
-import pandas as pd
-import matplotlib.pyplot as plt
+
 from collections import deque
+
+import matplotlib.pyplot as plt
+from matplotlib.animation import FuncAnimation
+
+# =====================================================
+# CONFIG
+# =====================================================
+
+PORT = 'COM21'  
+BAUD = 115200
+
+CSV_FILE = 'step_response.csv'
 
 # =====================================================
 # SERIAL
 # =====================================================
 
-PORT = 'COM21'
-BAUD = 115200
-
-ser = serial.Serial(PORT, BAUD)
+ser = serial.Serial(PORT, BAUD, timeout=1)
 
 time.sleep(2)
 
 # =====================================================
-# DATOS
+# CSV
 # =====================================================
 
-times = []
-pwms = []
-angles = []
+csv_file = open(CSV_FILE, 'w', newline='')
 
-buffer_size = 500
+writer = csv.writer(csv_file)
 
-plot_t = deque(maxlen=buffer_size)
-plot_pwm = deque(maxlen=buffer_size)
-plot_theta = deque(maxlen=buffer_size)
+writer.writerow([
+    't_ms',
+    'theta_deg',
+    'pwm'
+])
 
 # =====================================================
-# GRAFICA
+# DATA
 # =====================================================
 
-plt.ion()
+x = deque(maxlen=2000)
+y = deque(maxlen=2000)
+
+# =====================================================
+# PLOT
+# =====================================================
 
 fig, ax = plt.subplots()
 
-line_pwm, = ax.plot([], [], label='PWM')
-line_theta, = ax.plot([], [], label='Theta')
+line, = ax.plot([], [])
 
-ax.set_xlabel('Tiempo [ms]')
-ax.set_ylabel('Respuesta')
+ax.set_title("Step Response")
 
-ax.legend()
+ax.set_xlabel("Tiempo (ms)")
+ax.set_ylabel("Angulo (deg)")
+
+ax.grid(True)
 
 # =====================================================
-# LOOP
+# UPDATE
 # =====================================================
 
-try:
+def update(frame):
 
-    while True:
-
-        line = ser.readline().decode().strip()
-
-        if "time_ms" in line:
-            continue
+    while ser.in_waiting:
 
         try:
 
-            data = line.split(',')
+            raw = ser.readline().decode().strip()
 
-            t = float(data[0])
-            pwm = float(data[1])
-            theta = float(data[2])
+            if raw == "":
+                continue
 
-            # guardar
+            if "FIN_TEST" in raw:
+                print("TEST FINALIZADO")
+                plt.close()
+                return line,
 
-            times.append(t)
-            pwms.append(pwm)
-            angles.append(theta)
+            if "ERROR" in raw:
+                print(raw)
+                plt.close()
+                return line,
 
-            # buffers
+            if raw.startswith("t_ms"):
+                continue
 
-            plot_t.append(t)
-            plot_pwm.append(pwm)
-            plot_theta.append(theta)
+            parts = raw.split(',')
 
-            # actualizar
+            if len(parts) != 3:
+                continue
 
-            line_pwm.set_data(plot_t, plot_pwm)
-            line_theta.set_data(plot_t, plot_theta)
+            t = float(parts[0])
+            theta = float(parts[1])
+            pwm = float(parts[2])
 
-            ax.relim()
-            ax.autoscale_view()
+            # CSV
+            writer.writerow([t, theta, pwm])
 
-            plt.draw()
-            plt.pause(0.001)
+            csv_file.flush()
+
+            # Plot
+            x.append(t)
+            y.append(theta)
 
         except:
             pass
 
-except KeyboardInterrupt:
+    line.set_data(x, y)
 
-    print("\nGuardando CSV...")
+    ax.relim()
+    ax.autoscale_view()
 
-    df = pd.DataFrame({
-        'time_ms': times,
-        'pwm': pwms,
-        'theta': angles
-    })
+    return line,
 
-    filename = 'plant_step_response.csv'
+# =====================================================
+# ANIMATION
+# =====================================================
 
-    df.to_csv(filename, index=False)
+ani = FuncAnimation(
+    fig,
+    update,
+    interval=10,
+    blit=True,
+    cache_frame_data=False
+)
 
-    print(f"Datos guardados en: {filename}")
+plt.show()
 
-    ser.close()
+# =====================================================
+# CLOSE
+# =====================================================
+
+csv_file.close()
+
+ser.close()
