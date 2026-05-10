@@ -25,6 +25,7 @@ PID-controlled propeller arm using Arduino Uno, MPU6050, and ESC A2212 1000KV.
 ├── docs/               # Documentation
 │   ├── conexiones.md   # Hardware wiring guide
 │   ├── config.md       # Build & run instructions
+│   ├── modelo_matematico.md  # Physical model, linearization, difference equations
 │   └── rubrica.md      # Course rubric
 └── platformio.ini
 ```
